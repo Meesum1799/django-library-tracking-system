@@ -1,5 +1,6 @@
 from celery import shared_task
 from .models import Loan
+from django.utils import timezone
 from django.core.mail import send_mail
 from django.conf import settings
 
@@ -18,3 +19,28 @@ def send_loan_notification(loan_id):
         )
     except Loan.DoesNotExist:
         pass
+
+@shared_task
+def check_overdue_loans():
+    today = timezone.now().date()
+
+    overdue_queryset = (Loan.objects.filter(is_returned=False, due_date__lt=today).select_related('member__user', 'book'))
+
+    for loan in overdue_queryset:
+        user = loan.member.user
+
+        if not user.email:
+            continue
+
+        send_mail(
+            subject='Overdue Book Reminder',
+            message=(
+                f'Your Loan for {loan.book.title} is overdue.',
+                f'It was due on {loan.due_date}. Please return the loan as soon as possible'),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email], fail_silently=False
+        )
+
+        return {'processed': overdue_queryset.count()}
+
+
