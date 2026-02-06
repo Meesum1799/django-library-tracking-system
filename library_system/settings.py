@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from celery.schedules import crontab
 
 load_dotenv()
 
@@ -84,7 +85,11 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     # Add more validators as needed
 ]
-
+CELERY_BEAT_SCHEDULE = {
+    'check_overdue_loan_daily': {
+        'task': 'library.tasks.check_overdue_loans', 'schedule': crontab(hours=0, minute= 0)
+    }
+}
 # Internationalization
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
@@ -111,6 +116,8 @@ CELERY_RESULT_BACKEND = os.getenv('CELERY_RESULT_BACKEND', 'redis://redis:6379/0
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
+
+
 
 # Email Configuration
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # For development

@@ -5,6 +5,8 @@ from .serializers import AuthorSerializer, BookSerializer, MemberSerializer, Loa
 from rest_framework.decorators import action
 from django.utils import timezone
 from .tasks import send_loan_notification
+from django.db.models import Count, Q
+from datetime import timedelta
 
 class AuthorViewSet(viewsets.ModelViewSet):
     queryset = Author.objects.all()
@@ -49,6 +51,50 @@ class MemberViewSet(viewsets.ModelViewSet):
     queryset = Member.objects.all()
     serializer_class = MemberSerializer
 
+    @action(detail=False, method=['get'])
+    def top_active(self, request):
+        qs = (Member.objects.annotat(active_loans=Count('loans',filter=Q(loans__is_returned=False)))
+              .select_related('user').order_by('-active_loans', 'user__username')[:5])
+        
+        data = [{
+            'id: m.id',
+            'username': m.user.username,
+            'email': m.user.email,
+            'active_loans': m.active_loans
+        }
+        for m in qs
+        ]
+
+        return Response(data, status.HTTP_200_OK)
+
+
 class LoanViewSet(viewsets.ModelViewSet):
     queryset = Loan.objects.all()
     serializer_class = LoanSerializer
+
+    @action(detail=True, method=['post'])
+    def extend_due_date(self, request, pk=None):
+        try:
+            loan = Loan.objects.get(pk=pk)
+        except Loan.DoesNotExsist:
+            return
+        Response({'error':'Loan not found'}),
+        status=status.HTTP_404_NOT_FOUND
+
+        additional_days= request.data.get('additional_days')
+        try:
+            additional_days = int(additional_days)
+        except(TypeError, ValueError): return Response({'error':'additional days must be positive'}),
+        status=400
+
+        if additional_days <= 0:
+            return Response({'error':'additional days must be positive'}, status=400)
+        
+        loan.due_date = loan.due_date + timedelta(days=additional_days)
+        loan.save()
+
+        return Response(LoanSerializer(loan).data, status=status.HTTP_200_OK)
+        status=400
+
+
+
